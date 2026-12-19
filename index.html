@@ -72,8 +72,8 @@ const firebaseConfig = {
 const db = getFirestore(initializeApp(firebaseConfig));
 
 // غيّري الكلمة هذي لكلمة سر ما يعرفها غيرك
-const SECRET = "movies2026";
-const isOwner = new URLSearchParams(location.search).get("me") === SECRET;
+const SECRET = "Foresta's Movies";
+  const isOwner = new URLSearchParams(location.search).get("me") === SECRET;
 if (isOwner) document.getElementById("admin").style.display = "flex";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
