@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>أفلامنا</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #1a1420;
+    --card: #2a2033;
+    --text: #f4eef8;
+    --muted: #b9a9c6;
+    --accent: #ffb86b;
+    --font: 'Tajawal', sans-serif;
+    --title-size: 2.4rem;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font); margin: 0; padding: 20px 16px 60px; max-width: 900px; margin-inline: auto; }
+  h1 { font-size: var(--title-size); font-weight: 900; text-align: center; margin: 12px 0 24px; color: var(--accent); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }
+  .card { background: var(--card); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .poster { width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: 12px; background: #00000040; }
+  .card h3 { margin: 4px 0 0; font-size: 1.25rem; }
+  .note { margin: 0; color: var(--muted); font-size: .95rem; }
+  .stars { display: flex; gap: 4px; direction: ltr; justify-content: flex-end; }
+  .stars span { font-size: 30px; line-height: 1; color: #6b5b78; cursor: pointer; user-select: none; }
+  .stars span.on { color: var(--accent); }
+  .stars.readonly span { cursor: default; font-size: 24px; }
+  textarea, input { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid #4a3b58; background: #1a1420; color: var(--text); font-family: var(--font); font-size: 1rem; }
+  textarea:focus, input:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button { background: var(--accent); color: #2a1a05; border: 0; padding: 10px 16px; border-radius: 10px; font-family: var(--font); font-weight: 700; font-size: 1rem; cursor: pointer; }
+  button.ghost { background: transparent; color: var(--muted); border: 1px solid #4a3b58; }
+  .status { font-size: .85rem; color: var(--accent); min-height: 1.1em; }
+  .reply { background: #00000030; border-radius: 10px; padding: 10px; }
+  .reply p { margin: 6px 0 0; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 0; }
+  #admin { display: none; background: var(--card); padding: 16px; border-radius: 16px; margin-bottom: 24px; flex-direction: column; gap: 8px; }
+  #admin h2 { margin: 0 0 4px; font-size: 1.1rem; }
+</style>
+</head>
+<body>
+<h1>أفلامنا</h1>
+
+<div id="admin">
+  <h2>إضافة فيلم</h2>
+  <input id="f-title" placeholder="اسم الفيلم">
+  <input id="f-poster" placeholder="رابط صورة الفيلم" dir="ltr">
+  <input id="f-note" placeholder="ليش اقترحته؟">
+  <button id="add-btn">أضف الفيلم</button>
+</div>
+
+<div class="grid" id="movies"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getFirestore, collection, addDoc, onSnapshot, doc, setDoc, deleteDoc, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAf5yC8SoQlG7L7XILY27QhHvP2Yjnowjc",
+  authDomain: "foresta-s-movies.firebaseapp.com",
+  projectId: "foresta-s-movies",
+  storageBucket: "foresta-s-movies.firebasestorage.app",
+  messagingSenderId: "985170194491",
+  appId: "1:985170194491:web:0d61e30bed072b353aec1e"
+};
+
+const db = getFirestore(initializeApp(firebaseConfig));
+
+// غيّري الكلمة هذي لكلمة سر ما يعرفها غيرك
+const SECRET = "movies2026";
+const isOwner = new URLSearchParams(location.search).get("me") === SECRET;
+if (isOwner) document.getElementById("admin").style.display = "flex";
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+
+let movies = [];
+let reviews = {};
+const draftStars = {};
+const draftComment = {};
+const status = {};
+
+onSnapshot(query(collection(db, "movies"), orderBy("created", "desc")), s => {
+  movies = s.docs.map(d => ({ id: d.id, ...d.data() }));
+  render();
+});
+onSnapshot(collection(db, "reviews"), s => {
+  reviews = {};
+  s.forEach(d => reviews[d.id] = d.data());
+  render();
+});
+
+document.getElementById("add-btn").onclick = async () => {
+  const title = document.getElementById("f-title").value.trim();
+  if (!title) return;
+  await addDoc(collection(db, "movies"), {
+    title,
+    poster: document.getElementById("f-poster").value.trim(),
+    note: document.getElementById("f-note").value.trim(),
+    created: Date.now()
+  });
+  ["f-title", "f-poster", "f-note"].forEach(id => document.getElementById(id).value = "");
+};
+
+function starsHtml(n, id, editable) {
+  return [1,2,3,4,5].map(i =>
+    `<span class="${i <= n ? "on" : ""}" ${editable ? `data-star="${i}" data-id="${id}"` : ""}>★</span>`
+  ).join("");
+}
+
+function render() {
+  const box = document.getElementById("movies");
+  if (!movies.length) {
+    box.innerHTML = `<div class="empty">ما فيه أفلام للحين.</div>`;
+    return;
+  }
+  box.innerHTML = movies.map(m => {
+    const r = reviews[m.id];
+    const poster = m.poster ? `<img class="poster" src="${esc(m.poster)}" alt="${esc(m.title)}">` : "";
+    const head = `${poster}<h3>${esc(m.title)}</h3>${m.note ? `<p class="note">${esc(m.note)}</p>` : ""}`;
+
+    if (isOwner) {
+      const body = r
+        ? `<div class="reply"><div class="stars readonly">${starsHtml(r.stars || 0, m.id, false)}</div><p>${esc(r.comment) || "بدون تعليق"}</p></div>`
+        : `<p class="note">ما قيّمته للحين.</p>`;
+      return `<div class="card">${head}${body}<button class="ghost" data-del="${m.id}">حذف الفيلم</button></div>`;
+    }
+
+    const cur = draftStars[m.id] ?? r?.stars ?? 0;
+    const comment = draftComment[m.id] ?? r?.comment ?? "";
+    return `<div class="card">${head}
+      <div class="stars">${starsHtml(cur, m.id, true)}</div>
+      <textarea rows="3" placeholder="اكتبي تعليقك" data-comment="${m.id}">${esc(comment)}</textarea>
+      <button data-save="${m.id}">حفظ التقييم</button>
+      <div class="status">${status[m.id] || ""}</div>
+    </div>`;
+  }).join("");
+}
+
+document.addEventListener("click", async e => {
+  const star = e.target.closest("[data-star]");
+  if (star) {
+    draftStars[star.dataset.id] = Number(star.dataset.star);
+    render();
+    return;
+  }
+  const save = e.target.closest("[data-save]");
+  if (save) {
+    const id = save.dataset.save;
+    const stars = draftStars[id] ?? reviews[id]?.stars ?? 0;
+    if (!stars) { status[id] = "اختاري عدد النجوم أول."; render(); return; }
+    const comment = draftComment[id] ?? reviews[id]?.comment ?? "";
+    await setDoc(doc(db, "reviews", id), { stars, comment, at: Date.now() });
+    delete draftStars[id]; delete draftComment[id];
+    status[id] = "انحفظ ✓";
+    render();
+    setTimeout(() => { status[id] = ""; render(); }, 2500);
+    return;
+  }
+  const del = e.target.closest("[data-del]");
+  if (del && confirm("حذف الفيلم؟")) {
+    await deleteDoc(doc(db, "movies", del.dataset.del));
+    await deleteDoc(doc(db, "reviews", del.dataset.del));
+  }
+});
+
+document.addEventListener("input", e => {
+  if (e.target.dataset.comment) draftComment[e.target.dataset.comment] = e.target.value;
+});
+</script>
+</body>
+</html>
